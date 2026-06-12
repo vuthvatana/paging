@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import org.vatana.productsimpdemo.model.dto.ErrorResponse;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
@@ -48,4 +49,15 @@ public class RestControllerAdvisor {
                 HttpStatus.BAD_REQUEST
         );
     }
+
+    @ExceptionHandler(ResourceAlreadyExistException.class)
+    public ResponseEntity<ErrorResponse<?>> handleResourceAlreadyExists(ResourceAlreadyExistException ex){
+        var response = ErrorResponse.builder().
+                        message(ex.getMessage())
+                .status(HttpStatus.CONFLICT.value())
+                .timestamp(LocalDateTime.now())
+                .build();
+        return new ResponseEntity<>(response, HttpStatus.CONFLICT);
+    }
+
 }

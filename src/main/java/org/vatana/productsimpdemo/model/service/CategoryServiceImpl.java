@@ -2,7 +2,10 @@ package org.vatana.productsimpdemo.model.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.vatana.productsimpdemo.mapper.CategoryMapper;
 import org.vatana.productsimpdemo.model.dto.CategoryRequest;
 import org.vatana.productsimpdemo.model.dto.CategoryResponse;
 import org.vatana.productsimpdemo.model.dto.UpdateCategoryRequest;
@@ -11,69 +14,72 @@ import org.vatana.productsimpdemo.model.repo.CategoryRepo;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.NoSuchElementException;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class CategoryServiceImpl implements CategoryService{
 
-    private CategoryRepo categoryRepo;
-    private int id = 5;
+    private final CategoryRepo categoryRepo;
+    private final CategoryMapper categoryMapper;
 
-    private Category mapToEntity(CategoryRequest request){
-            Category category = new Category();
-
-            category.setName(request.name());
-            category.setDescription(request.description());
-            category.setStatus(request.status());
-            return  category;
-    }
-
-    private CategoryResponse mapToResponse(Category category){
-        return new CategoryResponse(
-                category.getName(),
-                category.getDescription(),
-                category.getStatus(),
-                category.getCreationDate()
-        );
-    }
-
+//    private Category mapToEntity(CategoryRequest request){
+//            Category category = new Category();
+//
+//            category.setName(request.name());
+//            category.setDescription(request.description());
+//            category.setStatus(request.status());
+//            return  category;
+//    }
+//    private CategoryResponse mapToResponse(Category category){
+//        return new CategoryResponse(
+//                category.getName(),
+//                category.getDescription(),
+//                category.getStatus(),
+//                category.getCreationDate()
+//        );
+//    }
     @Override
     public List<CategoryResponse> getAllCategories() {
-        return categoryRepo.getAllCategoryList()
-                .stream()
-                .map(this::mapToResponse)
+        return categoryRepo.findAll().stream()
+                .map(categoryMapper::mapToResponse)
                 .toList();
+    }
+    @Override
+    public CategoryResponse createCategory(CategoryRequest categoryRequest) {
+        // map from request to entity
+        Category newCategory = categoryMapper.mapToEntity(categoryRequest);
+
+        newCategory.setCreationDate(LocalDateTime.now());
+
+//        TODO: check if the name already exist also known as Conflicted
+        if(categoryRepo.existsByName(categoryRequest.name())){
+            throw new RuntimeException("Category with name " + categoryRequest.name() + " already exists");
+        };
+
+        categoryRepo.save(newCategory);
+
+        return  categoryMapper.mapToResponse(newCategory);
     }
 
     @Override
-    public CategoryResponse createCategory(CategoryRequest categoryRequest) {
-
-        var category = mapToEntity(categoryRequest);
-
-        category.setId(this.id++);
-        category.setCreationDate(LocalDateTime.now());
-
-        return mapToResponse(categoryRepo.createCategory(category));
+    public Page<CategoryResponse> findAllCategoriesPage(Pageable pageable) {
+        return categoryRepo.findAll(pageable).map(categoryMapper::mapToResponse);
     }
 
     @Override
     public CategoryResponse getCategoryById(int id) {
 
-        var category = categoryRepo.getCategoryById(id);
+        var category = categoryRepo.findById(id).orElseThrow(() -> new NoSuchElementException("category with id ="+ id +" is not found"));
 
-        if(category == null){
-            log.info("Category with id {} not found", id);
-            return null;
-        }
-
-        return mapToResponse(category);
+        return categoryMapper.mapToResponse(category);
     }
-
     @Override
     public CategoryResponse updateCategory(int id, UpdateCategoryRequest updateCategoryRequest) {
-
-        var existingCategory = categoryRepo.getCategoryById(id);
+        var existingCategory = categoryRepo.findById(id)
+                .orElseThrow(
+                        () -> new NoSuchElementException("category with id ="+ id +" is not found"));
 
         if(updateCategoryRequest.name() != null){
             existingCategory.setName(updateCategoryRequest.name());
@@ -81,14 +87,30 @@ public class CategoryServiceImpl implements CategoryService{
         if(updateCategoryRequest.description() != null){
             existingCategory.setName(updateCategoryRequest.description());
         }
+        categoryRepo.save(existingCategory);
 
-        categoryRepo.updateCategory(existingCategory);
+        return categoryMapper.mapToResponse(existingCategory);
+    }
+    @Override
+    public void deleteCategoryById(int id) {
+//        if(!categoryRepo.existsById(id)){
+//            throw new NoSuchElementException("category with id "+ id +" is not found");
+//        }
 
-        return mapToResponse(existingCategory);
+        var category = categoryRepo.findById(id)
+                .orElseThrow(() -> new NoSuchElementException("category with id "+ id +" is not found"));
+        category.setIsDeleted(true);
+        categoryRepo.save(category);
+
+//        categoryRepo.deleteById(id);
     }
 
     @Override
-    public boolean deleteCategoryById(int id) {
-        return categoryRepo.deleteCategoryById(id);
+    public List<CategoryResponse> findByName(String name) {
+//        TODO: find category by name if there's is 2 return as list
+        return categoryRepo.findAll().stream()
+                .filter(n -> n.getName().equals(name))
+                .map(categoryMapper::mapToResponse)
+                .toList();
     }
 }

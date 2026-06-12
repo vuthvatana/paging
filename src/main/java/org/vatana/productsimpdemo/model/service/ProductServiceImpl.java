@@ -2,8 +2,10 @@ package org.vatana.productsimpdemo.model.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
-import org.springframework.web.bind.annotation.Mapping;
+import org.vatana.productsimpdemo.mapper.ProductMapper;
 import org.vatana.productsimpdemo.model.dto.ProductRequest;
 import org.vatana.productsimpdemo.model.dto.ProductResponse;
 import org.vatana.productsimpdemo.model.dto.UpdateProductRequest;
@@ -11,6 +13,7 @@ import org.vatana.productsimpdemo.model.entity.Product;
 import org.vatana.productsimpdemo.model.repo.ProductRepo;
 
 import java.util.List;
+import java.util.NoSuchElementException;
 
 @Slf4j
 @Service
@@ -19,76 +22,43 @@ import java.util.List;
 public class ProductServiceImpl implements ProductService {
 //    inject the repository here
     private final ProductRepo productRepo;
-    private Integer nextId = 1006;
-
-    private Product mapToEntity(ProductRequest productRequest) {
-        Product product = new Product();
-        product.setName(productRequest.name());
-        product.setDescription(productRequest.description());
-        product.setPrice(productRequest.price());
-
-        return product;
-    }
-
-    private ProductResponse mapToResponse(Product product) {
-        return new ProductResponse(
-                product.getId(),
-                product.getName(),
-                product.getDescription(),
-                product.getPrice()
-        );
-    }
-
+    private final ProductMapper productMapper;
     @Override
     public ProductResponse createProduct(ProductRequest  productRequest) {
-//        create entity product from the request
-        var product = mapToEntity(productRequest);
-//        set static userId
-        product.setUserId(1);
-        product.setId(nextId++);
-
-        return mapToResponse(productRepo.createProduct(product));
+        // create entity product from the request
+        Product product = productMapper.mapToProduct(productRequest);
+        productRepo.save(product);
+        return productMapper.mapToResponse(product);
     }
-
     @Override
     public List<ProductResponse> findAllProducts(){
-        var productList = productRepo.getProductsList()
-                                    .stream()
-                                    .map(response -> new ProductResponse(
-                                            response.getId(),
-                                            response.getName(),
-                                            response.getDescription(),
-                                            response.getPrice()
-                                    ))
-                                    .toList();
+        return productRepo.findAll().stream()
+                .map(productMapper::mapToResponse)
+                .toList();
+    }
+    @Override
+    public ProductResponse findProductsById(Integer id) {
+        var product = productRepo.findById(id)
+                        .orElseThrow(() -> new NoSuchElementException("product with id ="+ id +" is not found"));
 
-        var productList1 = productRepo.getProductsList()
-                                    .stream()
-                                    .map(this::mapToResponse)
-                                    .toList();
-        return productList1;
+        return productMapper.mapToResponse(product);
+    }
+    @Override
+    public Page<ProductResponse> findAllProductsPage(Pageable pageable) {
+        return productRepo.findAll(pageable)
+                .map(productMapper::mapToResponse);
     }
 
     @Override
-    public ProductResponse findProductsById(Integer id) {
-        var product =  productRepo.findProductById(id);
-
-        if(product == null){
-            log.info("Product with id {} is not found", id);
-            return null;
-        }
-        return mapToResponse(product);
+    public Page<ProductResponse> findAllProductsPageKeyword(Pageable pageable,String keyword) {
+        var product =  productRepo.findByNameContainsIgnoreCase(keyword,pageable);
+        return product.map(productMapper::mapToResponse);
     }
 
     @Override
     public ProductResponse updateProduct(Integer id, UpdateProductRequest updateProductRequest) {
-
-        var existingProduct = productRepo.findProductById(id);
-
-        if(existingProduct == null){
-            log.info("Product with id {} is not found", id);
-            return null;
-        }
+        var existingProduct = productRepo.findById(id)
+                .orElseThrow(() -> new NoSuchElementException("product with id ="+ id +" is not found"));
 
         if(updateProductRequest.name() != null){
             existingProduct.setName(updateProductRequest.name());
@@ -100,13 +70,15 @@ public class ProductServiceImpl implements ProductService {
             existingProduct.setPrice(updateProductRequest.price());
         }
 
-        productRepo.updateProduct(existingProduct);
-
-        return mapToResponse(existingProduct);
+        productRepo.save(existingProduct);
+        return productMapper.mapToResponse(existingProduct);
     }
-
     @Override
     public boolean deleteProduct(Integer id) {
-        return productRepo.deleteProduct(id);
+        if(productRepo.existsById(id)){
+            productRepo.deleteById(id);
+            return true;
+        }
+        return false;
     }
 }

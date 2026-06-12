@@ -3,6 +3,9 @@ package org.vatana.productsimpdemo.controller;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.vatana.productsimpdemo.model.dto.CategoryRequest;
 import org.vatana.productsimpdemo.model.dto.CategoryResponse;
@@ -17,9 +20,14 @@ import java.util.List;
 public class CategoryRestController {
     private final CategoryService categoryService;
 
-    @GetMapping("")
-    public List<CategoryResponse> getCategories() {
-        return categoryService.getAllCategories();
+//    @GetMapping("")
+//    public List<CategoryResponse> getCategories() {
+//        return categoryService.getAllCategories();
+//    }
+
+    @GetMapping
+    public Page<CategoryResponse> findAllCategories(Pageable pageable) {
+        return categoryService.findAllCategoriesPage(pageable);
     }
 
     @GetMapping("/{id}")
@@ -28,19 +36,24 @@ public class CategoryRestController {
     }
 
     @DeleteMapping("/{id}")
-    public boolean deleteCategoryById(@PathVariable int id){
-        return categoryService.deleteCategoryById(id);
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteCategoryById(@PathVariable int id){
+        categoryService.deleteCategoryById(id);
     }
 
     @PostMapping("")
-    public CategoryResponse createCategory(@Valid CategoryRequest categoryRequest){
+    @ResponseStatus(HttpStatus.CREATED)
+    public CategoryResponse createCategory(@Valid @RequestBody CategoryRequest categoryRequest){
         return categoryService.createCategory(categoryRequest);
     }
 
     @PutMapping("/{id}")
-    public CategoryResponse updateCategory(@PathVariable int id , UpdateCategoryRequest updateCategoryRequest){
+    public CategoryResponse updateCategory(@PathVariable int id , @RequestBody UpdateCategoryRequest updateCategoryRequest){
         return categoryService.updateCategory(id, updateCategoryRequest);
     }
 
-
+    @GetMapping("{name}")
+    public void findCategoryByName(@PathVariable String name){
+        categoryService.findByName(name);
+    }
 }
